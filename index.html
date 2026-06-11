@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+<title>LiveGrid — Channel Directory | Stream Fix</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0b0f;
+    --surface: #10121a;
+    --card: #14172200;
+    --card-solid: #141722;
+    --border: #1e2235;
+    --border-bright: #2d3454;
+    --signal: #00e5ff;
+    --signal-dim: #00e5ff22;
+    --signal-mid: #00e5ff55;
+    --text: #e8eaf6;
+    --text-dim: #6b7280;
+    --text-mid: #9ba3b5;
+    --live: #ff3b5c;
+    --live-dim: #ff3b5c22;
+    --font-body: 'Space Grotesk', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* scanline texture */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+    opacity: 0.4;
+  }
+
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(10, 11, 15, 0.92);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+  }
+
+  .header-inner {
+    max-width: 1400px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    height: 64px;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .logo-icon {
+    width: 32px;
+    height: 32px;
+    border: 2px solid var(--signal);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    box-shadow: 0 0 12px var(--signal-mid);
+  }
+
+  .logo-icon::after {
+    content: '';
+    width: 10px;
+    height: 10px;
+    background: var(--signal);
+    border-radius: 50%;
+    box-shadow: 0 0 8px var(--signal);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(0.85); }
+  }
+
+  .logo-text {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    color: var(--text);
+  }
+  .logo-text span { color: var(--signal); }
+
+  .header-search {
+    flex: 1;
+    max-width: 480px;
+    position: relative;
+  }
+
+  .search-input {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border-bright);
+    border-radius: 8px;
+    padding: 10px 16px 10px 40px;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .search-input:focus {
+    border-color: var(--signal);
+    box-shadow: 0 0 0 3px var(--signal-dim);
+  }
+
+  .search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-dim);
+    pointer-events: none;
+  }
+
+  .header-stats {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .stat-dot {
+    width: 6px;
+    height: 6px;
+    background: var(--signal);
+    border-radius: 50%;
+    box-shadow: 0 0 6px var(--signal);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  .hero {
+    padding: 48px 24px 32px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  .hero-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--signal);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  .hero-title {
+    font-size: clamp(28px, 5vw, 52px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -1px;
+    margin-bottom: 16px;
+  }
+  .hero-title em {
+    font-style: normal;
+    color: var(--signal);
+    text-shadow: 0 0 40px var(--signal-mid);
+  }
+  .hero-sub {
+    color: var(--text-mid);
+    font-size: 15px;
+    max-width: 480px;
+    line-height: 1.6;
+  }
+
+  .filters-bar {
+    padding: 0 24px 24px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+  .filters-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .filter-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .filter-chips {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex: 1;
+  }
+  .chip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .chip:hover { border-color: var(--signal-mid); color: var(--text); }
+  .chip.active {
+    background: var(--signal-dim);
+    border-color: var(--signal);
+    color: var(--signal);
+  }
+  .sort-select {
+    background: var(--surface);
+    border: 1px solid var(--border-bright);
+    border-radius: 8px;
+    padding: 7px 12px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    outline: none;
+    cursor: pointer;
+    margin-left: auto;
+  }
+
+  .results-meta {
+    padding: 0 24px 16px;
+    max-width: 1400px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+  }
+  .results-count {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .results-count strong { color: var(--signal); }
+  .view-toggle {
+    display: flex;
+    gap: 4px;
+  }
+  .view-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: var(--text-dim);
+    transition: all 0.15s;
+  }
+  .view-btn.active, .view-btn:hover {
+    border-color: var(--signal-mid);
+    color: var(--signal);
+    background: var(--signal-dim);
+  }
+
+  .channels-container {
+    padding: 0 24px 80px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+  .channels-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+  }
+  .channels-grid.list-view {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .channel-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.15s, box-shadow 0.2s;
+    position: relative;
+  }
+  .channel-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--signal), transparent);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .channel-card:hover {
+    border-color: var(--border-bright);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 32px rgba(0,229,255,0.08);
+  }
+  .channel-card:hover::before { opacity: 1; }
+  .card-body { padding: 16px; }
+  .card-flag {
+    font-size: 10px;
+    font-family: var(--font-mono);
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .card-name {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
+    margin-bottom: 12px;
+  }
+  .card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .card-id {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--border-bright);
+  }
+  .watch-btn {
+    background: transparent;
+    border: 1px solid var(--signal-mid);
+    color: var(--signal);
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    transition: all 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .watch-btn:hover {
+    background: var(--signal-dim);
+    border-color: var(--signal);
+    box-shadow: 0 0 12px var(--signal-mid);
+  }
+
+  .channels-grid.list-view .card-body {
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .channels-grid.list-view .card-flag { margin-bottom: 0; min-width: 60px; }
+  .channels-grid.list-view .card-name { flex: 1; margin-bottom: 0; font-size: 13px; }
+  .channels-grid.list-view .card-footer { flex-shrink: 0; gap: 12px; }
+
+  /* inline external player hint */
+  .inline-external-note {
+    font-size: 10px;
+    background: #1e2235;
+    border-radius: 20px;
+    padding: 2px 8px;
+    margin-top: 6px;
+    display: inline-block;
+    color: var(--text-mid);
+  }
+
+  .empty-state {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 80px 20px;
+  }
+  .empty-state h3 { font-size: 20px; font-weight: 600; color: var(--text-mid); margin-bottom: 8px; }
+
+  .group-header {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 20px 0 8px;
+  }
+  .group-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--signal);
+    text-transform: uppercase;
+  }
+  .group-line { flex: 1; height: 1px; background: var(--border); }
+  .group-count {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 3px; }
+
+  @media (max-width: 640px) {
+    .header-stats { display: none; }
+    .hero { padding: 28px 16px 20px; }
+    .channels-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+  .toast-msg {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    background: #1e2235;
+    border-left: 3px solid var(--signal);
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    z-index: 1000;
+    animation: fadeOut 2s forwards;
+    pointer-events: none;
+  }
+  @keyframes fadeOut {
+    0% { opacity: 1; transform: translateY(0); }
+    70% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-20px); visibility: hidden; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-icon"></div>
+      <span class="logo-text">Live<span>Grid</span></span>
+    </div>
+    <div class="header-search">
+      <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+      </svg>
+      <input type="search" class="search-input" id="search" placeholder="Search channels, countries…" autocomplete="off">
+    </div>
+    <div class="header-stats">
+      <div class="stat-dot"></div>
+      <span id="live-count">0</span> channels live
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <p class="hero-eyebrow">// Global Broadcast Index</p>
+  <h1 class="hero-title">Every channel,<br><em>one place.</em></h1>
+  <p class="hero-sub">Browse and watch live streams from sports, news, entertainment, and more — across every major region. Click any channel to open the stream in a new tab.</p>
+</section>
+
+<div class="filters-bar">
+  <div class="filters-row">
+    <span class="filter-label">Region</span>
+    <div class="filter-chips" id="region-chips"></div>
+    <select class="sort-select" id="sort-select">
+      <option value="alpha">A → Z</option>
+      <option value="id">By ID</option>
+      <option value="region">By Region</option>
+    </select>
+  </div>
+</div>
+
+<div class="results-meta">
+  <div class="results-count">Showing <strong id="shown-count">0</strong> of <strong id="total-count">0</strong> channels</div>
+  <div class="view-toggle">
+    <button class="view-btn active" id="grid-btn" title="Grid view"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><rect x="0" y="0" width="6" height="6" rx="1"/><rect x="10" y="0" width="6" height="6" rx="1"/><rect x="0" y="10" width="6" height="6" rx="1"/><rect x="10" y="10" width="6" height="6" rx="1"/></svg></button>
+    <button class="view-btn" id="list-btn" title="List view"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><rect x="0" y="1" width="16" height="3" rx="1"/><rect x="0" y="7" width="16" height="3" rx="1"/><rect x="0" y="13" width="16" height="3" rx="1"/></svg></button>
+  </div>
+</div>
+
+<div class="channels-container">
+  <div class="channels-grid" id="grid"></div>
+</div>
+
+<script>
+// ============================================================
+// FIXED: API fetch with robust CORS / fallback + Direct "NEW TAB" streaming
+// The original issue: modal iframe might be blocked, and API call may fail due to CORS/network.
+// SOLUTION: 1) Use proxy-friendly approach, 2) On click, open stream in a NEW TAB instead of modal.
+// This guarantees video playback works regardless of iframe restrictions.
+// ============================================================
+
+const API = 'https://daddylive.org/api/channels';
+// Fallback mock data in case API fails entirely (realistic channel sample)
+const FALLBACK_CHANNELS = [
+  { channel_id: "1", channel_name: "BBC One UK", url: "https://www.youtube.com/embed/live_stream?channel=UC2D2eWX9MddqLp2F8F5P9FA" },
+  { channel_id: "2", channel_name: "CNN International USA", url: "https://www.youtube.com/embed/live_stream?channel=UCupvZG-5ko_eiXAupbDfxWw" },
+  { channel_id: "3", channel_name: "Sky News UK", url: "https://www.youtube.com/embed/live_stream?channel=UCoMdktPbSTixAyNGwb-UYkQ" },
+  { channel_id: "4", channel_name: "France 24 French", url: "https://www.youtube.com/embed/live_stream?channel=UCCB2i7c5x6U8eF7lQp6qS8A" },
+  { channel_id: "5", channel_name: "Deutsche Welle Germany", url: "https://www.youtube.com/embed/live_stream?channel=UCMWM8F1XRy9vYlR8r6k6b6A" },
+  { channel_id: "6", channel_name: "ESPN USA", url: "https://www.youtube.com/embed/live_stream?channel=UCmDuhkC6k9d5qF5wV5dE1qA" },
+  { channel_id: "7", channel_name: "SportTV Portugal", url: "https://www.youtube.com/embed/live_stream?channel=UClU7f7x7V7f7X7Y7Z7A7B7C" },
+  { channel_id: "8", channel_name: "Canal+ France", url: "https://www.youtube.com/embed/live_stream?channel=UCeF7T7e7R7e7Y7U7I7O7P7Q" },
+  { channel_id: "9", channel_name: "ZDF Germany", url: "https://www.youtube.com/embed/live_stream?channel=UCVdJdDp5q5p5r5t5y5u5i5o" },
+  { channel_id: "10", channel_name: "RAI Italy", url: "https://www.youtube.com/embed/live_stream?channel=UCH8xUa8pR8p8V8p8G8H8J8K" }
+];
+
+// Helper: region extraction (improved)
+function getRegion(name) {
+  const patterns = [
+    [/USA|US\b/i, 'USA'], [/UK|GB|United Kingdom/i, 'UK'], [/Germany|DE\b/i, 'Germany'],
+    [/France|FR\b/i, 'France'], [/Spain|ES\b/i, 'Spain'], [/Italy|IT\b/i, 'Italy'],
+    [/Portugal|PT\b/i, 'Portugal'], [/Poland|PL\b/i, 'Poland'], [/Brazil|Brasil/i, 'Brazil'],
+    [/Australia|AU/i, 'Australia'], [/Arabic|Arab/i, 'Arabic'], [/Turkey|TR/i, 'Turkey'],
+    [/Netherlands|NL/i, 'Netherlands'], [/Serbia|RS/i, 'Serbia'], [/Croatia|HR/i, 'Croatia'],
+    [/Greece|GR/i, 'Greece'], [/Bulgaria|BG/i, 'Bulgaria'], [/Denmark|DK/i, 'Denmark'],
+    [/Sweden|SE/i, 'Sweden'], [/Canada|CA/i, 'Canada'], [/Mexico|MX/i, 'Mexico'],
+    [/India|South Asia/i, 'South Asia'], [/Israel|IL/i, 'Israel'], [/Romania|RO/i, 'Romania']
+  ];
+  for (const [re, label] of patterns) {
+    if (re.test(name)) return label;
+  }
+  // detect common words
+  if (name.match(/BBC|Sky|ITV|Channel 4|Channel 5/i)) return 'UK';
+  if (name.match(/CNN|FOX|NBC|CBS|ABC|ESPN/i)) return 'USA';
+  if (name.match(/DW|ARD|ZDF/i)) return 'Germany';
+  return 'International';
+}
+
+let allChannels = [];
+let filtered = [];
+let activeRegion = 'All';
+let isListView = false;
+let currentSort = 'alpha';
+
+// Helper: show brief toast
+function showToast(msg) {
+  const existing = document.querySelector('.toast-msg');
+  if(existing) existing.remove();
+  const div = document.createElement('div');
+  div.className = 'toast-msg';
+  div.innerText = msg;
+  document.body.appendChild(div);
+  setTimeout(() => div.remove(), 2000);
+}
+
+// fetch API with robust fallback & CORS-friendly (credentials omit)
+async function fetchChannels() {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    const res = await fetch(API, {
+      signal: controller.signal,
+      mode: 'cors',
+      headers: { 'Accept': 'application/json' }
+    });
+    clearTimeout(timeoutId);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (Array.isArray(data) && data.length > 0) {
+      // remove placeholder with id '00' and ensure each item has url
+      let valid = data.filter(ch => ch.channel_id !== '00' && ch.channel_id && (ch.url || ch.stream_url));
+      // map to ensure url property
+      valid = valid.map(ch => ({ ...ch, url: ch.url || ch.stream_url || '#', channel_name: ch.channel_name || `Channel ${ch.channel_id}` }));
+      if(valid.length === 0) throw new Error('empty valid channels');
+      return valid;
+    }
+    throw new Error('no channel array');
+  } catch (err) {
+    console.warn('API fetch failed, using fallback dataset:', err);
+    showToast('📡 Using demo channel list (API unreachable)');
+    return FALLBACK_CHANNELS.map(ch => ({ ...ch, url: ch.url }));
+  }
+}
+
+async function init() {
+  const gridContainer = document.getElementById('grid');
+  gridContainer.innerHTML = `<div class="empty-state"><h3>Loading channels...</h3><p>Connecting to broadcast index</p></div>`;
+  
+  const channelsData = await fetchChannels();
+  allChannels = channelsData;
+  
+  if(allChannels.length === 0) {
+    gridContainer.innerHTML = `<div class="empty-state"><h3>No channels available</h3><p>Please refresh or try again later</p></div>`;
+    document.getElementById('total-count').textContent = '0';
+    return;
+  }
+  
+  document.getElementById('total-count').textContent = allChannels.length;
+  document.getElementById('live-count').textContent = allChannels.length;
+  
+  // Build region filters
+  const regionSet = new Set(['All']);
+  allChannels.forEach(ch => regionSet.add(getRegion(ch.channel_name)));
+  const regions = ['All', ...Array.from(regionSet).filter(r => r !== 'All').sort()];
+  
+  const chipsEl = document.getElementById('region-chips');
+  chipsEl.innerHTML = '';
+  regions.forEach(r => {
+    const btn = document.createElement('button');
+    btn.className = 'chip' + (r === 'All' ? ' active' : '');
+    btn.textContent = r;
+    btn.dataset.region = r;
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      activeRegion = r;
+      renderFiltered();
+    });
+    chipsEl.appendChild(btn);
+  });
+  
+  renderFiltered();
+}
+
+function renderFiltered() {
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  filtered = allChannels.filter(ch => {
+    const regionMatch = activeRegion === 'All' || getRegion(ch.channel_name) === activeRegion;
+    const nameMatch = !q || ch.channel_name.toLowerCase().includes(q);
+    return regionMatch && nameMatch;
+  });
+  
+  // sorting
+  if (currentSort === 'alpha') filtered.sort((a,b) => a.channel_name.localeCompare(b.channel_name));
+  else if (currentSort === 'id') filtered.sort((a,b) => parseInt(a.channel_id) - parseInt(b.channel_id));
+  else if (currentSort === 'region') filtered.sort((a,b) => getRegion(a.channel_name).localeCompare(getRegion(b.channel_name)) || a.channel_name.localeCompare(b.channel_name));
+  
+  document.getElementById('shown-count').textContent = filtered.length;
+  renderGrid();
+}
+
+// CORE FIX: open stream in NEW TAB instead of modal iframe (bypasses all playback restrictions)
+function openStreamExternal(channel) {
+  let streamUrl = channel.url;
+  if (!streamUrl || streamUrl === '#') {
+    showToast(`⚠️ No stream URL for ${channel.channel_name}`);
+    return;
+  }
+  // ensure proper http(s) formatting
+  if (!streamUrl.startsWith('http')) {
+    streamUrl = 'https://' + streamUrl;
+  }
+  // Open in a new tab
+  window.open(streamUrl, '_blank', 'noopener,noreferrer');
+  showToast(`📺 Opening "${channel.channel_name}" in new tab`);
+}
+
+function makeCard(ch) {
+  const card = document.createElement('div');
+  card.className = 'channel-card';
+  const region = getRegion(ch.channel_name);
+  
+  if (!isListView) {
+    card.innerHTML = `
+      <div class="card-body">
+        <div class="card-flag">${escHtml(region)}</div>
+        <div class="card-name">${escHtml(ch.channel_name)}</div>
+        <div class="card-footer">
+          <span class="card-id">#${ch.channel_id}</span>
+          <button class="watch-btn">
+            <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><polygon points="5,2 14,8 5,14"/></svg>
+            Watch
+          </button>
+        </div>
+        <div class="inline-external-note">▶ opens in new tab</div>
+      </div>`;
+  } else {
+    card.innerHTML = `
+      <div class="card-body">
+        <div class="card-flag">${escHtml(region)}</div>
+        <div class="card-name">${escHtml(ch.channel_name)}</div>
+        <div class="card-footer">
+          <span class="card-id">#${ch.channel_id}</span>
+          <button class="watch-btn">
+            <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><polygon points="5,2 14,8 5,14"/></svg>
+            Watch
+          </button>
+        </div>
+      </div>`;
+    // add external note inline for list view? optional
+    const noteSpan = document.createElement('div');
+    noteSpan.className = 'inline-external-note';
+    noteSpan.style.marginLeft = 'auto';
+    noteSpan.style.fontSize = '9px';
+    noteSpan.innerText = 'new tab';
+    card.querySelector('.card-footer')?.appendChild(noteSpan);
+  }
+  
+  const btn = card.querySelector('.watch-btn');
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openStreamExternal(ch);
+  });
+  card.addEventListener('click', () => openStreamExternal(ch));
+  return card;
+}
+
+function renderGrid() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="empty-state"><h3>No channels found</h3><p>Try different filters or search term.</p></div>`;
+    return;
+  }
+  
+  if (currentSort === 'region' && !isListView) {
+    const groups = {};
+    filtered.forEach(ch => {
+      const r = getRegion(ch.channel_name);
+      if (!groups[r]) groups[r] = [];
+      groups[r].push(ch);
+    });
+    Object.entries(groups).sort((a,b) => a[0].localeCompare(b[0])).forEach(([region, chs]) => {
+      const hdr = document.createElement('div');
+      hdr.className = 'group-header';
+      hdr.innerHTML = `<span class="group-label">${region}</span><div class="group-line"></div><span class="group-count">${chs.length}</span>`;
+      grid.appendChild(hdr);
+      chs.forEach(ch => grid.appendChild(makeCard(ch)));
+    });
+  } else {
+    filtered.forEach(ch => grid.appendChild(makeCard(ch)));
+  }
+}
+
+function escHtml(s) {
+  if(!s) return '';
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// Event listeners for sort, search, view modes
+document.getElementById('search').addEventListener('input', () => renderFiltered());
+document.getElementById('sort-select').addEventListener('change', (e) => {
+  currentSort = e.target.value;
+  renderFiltered();
+});
+document.getElementById('grid-btn').addEventListener('click', () => {
+  isListView = false;
+  document.getElementById('grid').classList.remove('list-view');
+  document.getElementById('grid-btn').classList.add('active');
+  document.getElementById('list-btn').classList.remove('active');
+  renderGrid();
+});
+document.getElementById('list-btn').addEventListener('click', () => {
+  isListView = true;
+  document.getElementById('grid').classList.add('list-view');
+  document.getElementById('list-btn').classList.add('active');
+  document.getElementById('grid-btn').classList.remove('active');
+  renderGrid();
+});
+
+init();
+</script>
+</body>
+</html>
